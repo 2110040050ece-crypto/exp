@@ -183,6 +183,163 @@ void testAddSystemDuringExecutionTriggersReallocationSafely() {
     check(spawnedCalls == kSystemsToAdd, "all newly registered systems ran once on tick 2");
 }
 
+void testRunContinuousValidation() {
+    genesis::SimulationClock clock;
+    genesis::SimulationLoop loop(clock);
+
+    bool threwEmpty = false;
+    try {
+        loop.runContinuous({});
+    } catch (const std::invalid_argument&) {
+        threwEmpty = true;
+    }
+    check(threwEmpty, "runContinuous rejects empty stop predicate");
+
+    bool threwNegative = false;
+    try {
+        loop.runContinuous([] { return true; }, std::chrono::milliseconds{-1});
+    } catch (const std::invalid_argument&) {
+        threwNegative = true;
+    }
+    check(threwNegative, "runContinuous rejects negative real-time interval");
+}
+
+void testRunContinuousNotStartedAndStopped() {
+    genesis::SimulationClock clock;
+    genesis::SimulationLoop loop(clock);
+    std::size_t systemCalls = 0;
+    std::size_t predicateCalls = 0;
+
+    loop.addSystem([&](genesis::SimulationLoop::Duration) { ++systemCalls; });
+    auto shouldStop = [&] {
+        ++predicateCalls;
+        return false;
+    };
+
+    check(loop.runContinuous(shouldStop) == 0, "runContinuous returns 0 before start");
+    check(systemCalls == 0, "no system calls before start");
+    check(predicateCalls == 0, "stop predicate not polled before start");
+
+    clock.stop();
+    check(loop.runContinuous(shouldStop) == 0, "runContinuous returns 0 after stop");
+    check(systemCalls == 0, "no system calls after stop");
+    check(predicateCalls == 0, "stop predicate not polled after stop");
+}
+
+void testRunContinuousStopsViaPredicate() {
+    genesis::SimulationClock clock(std::chrono::milliseconds{250});
+    genesis::SimulationLoop loop(clock);
+    std::size_t calls = 0;
+
+    loop.addSystem([&](genesis::SimulationLoop::Duration) { ++calls; });
+
+    clock.start();
+    const std::size_t executed = loop.runContinuous([&] { return calls >= 5; });
+    check(executed == 5, "runContinuous executes until stop predicate turns true");
+    check(calls == 5, "system called 5 times");
+    check(clock.tickCount() == 5, "clock tickCount is 5");
+    check(clock.elapsed() == std::chrono::milliseconds{1250}, "clock elapsed is 1250ms");
+    check(clock.state() == genesis::SimulationClock::State::Running,
+          "predicate exit does not force-stop the clock");
+}
+
+void testRunContinuousPauseAndStopUnpaced() {
+    // Pause mid-run without real-time pacing exits instead of busy-waiting.
+    {
+        genesis::SimulationClock clock;
+        genesis::SimulationLoop loop(clock);
+        std::size_t calls = 0;
+        loop.addSystem([&](genesis::SimulationLoop::Duration) {
+            ++calls;
+            if (calls == 2) {
+                clock.pause();
+            }
+        });
+
+        clock.start();
+        const std::size_t executed = loop.runContinuous([] { return false; });
+        check(executed == 2, "unpaced runContinuous exits cleanly when paused");
+        check(calls == 2, "system stopped advancing after pause");
+        check(clock.state() == genesis::SimulationClock::State::Paused,
+              "clock remains paused");
+    }
+
+    // Stop from inside a system exits immediately.
+    {
+        genesis::SimulationClock clock;
+        genesis::SimulationLoop loop(clock);
+        std::size_t calls = 0;
+        loop.addSystem([&](genesis::SimulationLoop::Duration) {
+            ++calls;
+            if (calls == 3) {
+                clock.stop();
+            }
+        });
+
+        clock.start();
+        const std::size_t executed = loop.runContinuous([] { return false; });
+        check(executed == 3, "runContinuous exits immediately when system stops clock");
+        check(clock.tickCount() == 3, "clock stopped at 3 ticks");
+    }
+
+    // Stop predicate itself stopping the clock prevents an extra tick.
+    {
+        genesis::SimulationClock clock;
+        genesis::SimulationLoop loop(clock);
+        std::size_t calls = 0;
+        loop.addSystem([&](genesis::SimulationLoop::Duration) { ++calls; });
+
+        clock.start();
+        const std::size_t executed = loop.runContinuous([&] {
+            if (calls == 2) {
+                clock.stop();
+            }
+            return false;
+        });
+        check(executed == 2, "runContinuous exits when predicate stops clock");
+        check(clock.tickCount() == 2, "no extra tick after predicate stops clock");
+    }
+}
+
+void testRunContinuousPacedPauseResumeAndDecoupledTimestep() {
+    // Simulation timestep (500ms) is deliberately larger than wall-clock
+    // pacing interval (15ms) to verify they remain independent.
+    genesis::SimulationClock clock(std::chrono::milliseconds{500});
+    genesis::SimulationLoop loop(clock);
+    std::size_t calls = 0;
+    std::size_t pausedPolls = 0;
+
+    loop.addSystem([&](genesis::SimulationLoop::Duration) {
+        ++calls;
+        if (calls == 2) {
+            clock.pause();
+        }
+    });
+
+    clock.start();
+    const auto wallStart = std::chrono::steady_clock::now();
+    const std::size_t executed = loop.runContinuous(
+        [&] {
+            if (clock.state() == genesis::SimulationClock::State::Paused) {
+                ++pausedPolls;
+                if (pausedPolls >= 2) {
+                    clock.resume();
+                }
+            }
+            return calls >= 4;
+        },
+        std::chrono::milliseconds{15});
+    const auto wallElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - wallStart);
+
+    check(executed == 4, "paced runContinuous resumes and completes 4 ticks");
+    check(pausedPolls == 2, "paused state was observed across paced waits");
+    check(clock.elapsed() == std::chrono::milliseconds{2000},
+          "simulation elapsed time follows clock timestep, not wall interval");
+    check(wallElapsed >= std::chrono::milliseconds{45},
+          "paced runContinuous sleeps between iterations instead of spinning");
+}
+
 }  // namespace
 
 int main() {
@@ -192,6 +349,11 @@ int main() {
     testRunBoundedAndEarlyStop();
     testAddSystemDuringTickStartsNextTick();
     testAddSystemDuringExecutionTriggersReallocationSafely();
+    testRunContinuousValidation();
+    testRunContinuousNotStartedAndStopped();
+    testRunContinuousStopsViaPredicate();
+    testRunContinuousPauseAndStopUnpaced();
+    testRunContinuousPacedPauseResumeAndDecoupledTimestep();
 
     if (g_failures > 0) {
         std::cerr << g_failures << " check(s) failed.\n";

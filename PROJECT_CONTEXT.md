@@ -73,12 +73,21 @@ Test target: `test_simulation_loop` (CTest name: `simulation_loop`)
   - `void addSystem(UpdateCallback system);`
   - `bool step();`
   - `std::size_t run(std::size_t maxTicks);`
+  - `std::size_t runContinuous(const std::function<bool()>& shouldStop, Duration realTimeInterval = Duration::zero());`
   - `std::size_t systemCount() const;`
-- Status: Implemented, hardened with snapshot iteration, and verified with CTest.
+- **Continuous mode behavior:**
+  - Keeps `run(maxTicks)` unchanged for bounded deterministic execution and tests.
+  - Rejects empty `shouldStop` predicates and negative `realTimeInterval` values with `std::invalid_argument`.
+  - Uses `std::chrono::steady_clock` and `std::this_thread::sleep_until` when `realTimeInterval > 0`, keeping wall-clock pacing separate from `SimulationClock`'s fixed simulation timestep. Resyncs to `now` if an iteration falls behind schedule instead of bursting catch-up ticks.
+  - Exits immediately when `shouldStop()` returns `true`, or when the clock is `NotStarted` or `Stopped`.
+  - When `Paused`: exits cleanly if `realTimeInterval == 0` (prevents busy-waiting); if `realTimeInterval > 0`, sleeps without advancing simulated time so external code or the predicate can resume or stop cleanly.
+  - Design trade-off: single-threaded with `std::this_thread::sleep_until` avoids threads and external dependencies; shutdown latency after a stop signal is up to one `realTimeInterval` on libstdc++ (`nanosleep` restarts on `EINTR`).
+- Status: Implemented, hardened with snapshot iteration and continuous run mode, and verified with CTest.
 
 ### Entry Point (`main.cpp`)
 - Clock smoke-test code removed.
-- Now initializes `SimulationClock` and `SimulationLoop`, starts the clock, executes a bounded initial tick (`kInitialTicks = 1`), stops the clock, and prints the final tick count and elapsed milliseconds.
+- Registers a minimal demonstration system counting and printing each tick update with `dt_ms` (flushed per line).
+- Uses `SimulationLoop::runContinuous` paced at `1000 ms` with async-signal-safe `SIGINT`/`SIGTERM` handling (`volatile std::sig_atomic_t`) so the simulation runs without a hard-coded tick limit until stopped cleanly.
 
 ### Tests (`test/test_simulation_loop.cpp`)
 Covers:
@@ -88,18 +97,18 @@ Covers:
 - Bounded `run(maxTicks)`, `run(0)`, early stop on mid-run `pause()` / `stop()`, and calls after `stop()`
 - Registering a new system during a tick (starts on next tick)
 - Forcing `systems_` reallocation from inside an executing capturing callback (snapshot safety regression test)
+- `runContinuous` validation (empty predicate, negative interval), `NotStarted`/`Stopped` immediate exit, predicate termination, unpaced pause/stop handling, and paced pause/resume with decoupled simulation timestep vs. wall-clock interval
 
 ---
 
 ## 5. Summary of Recent Changes
 
-1. **`engine/core/simulation_loop.cpp`:** Replaced index-based iteration over `systems_` with iteration over a local copy snapshot (`const std::vector<UpdateCallback> snapshot = systems_;`) to prevent callback invalidation on vector reallocation.
-2. **`test/test_simulation_loop.cpp`:** Added `testAddSystemDuringExecutionTriggersReallocationSafely()`.
-3. **`main.cpp`:** Converted from clock smoke-test driver into the minimal simulation entry point.
-4. **`CMakeLists.txt`:** Verified all source and test files are already included; no edits required.
-5. **`PROJECT_CONTEXT.md`:** Added this architecture and status record.
+1. **`engine/core/simulation_loop.h` & `.cpp`:** Added `runContinuous(shouldStop, realTimeInterval)` while keeping `run(maxTicks)` unchanged (resolves Issue #1).
+2. **`main.cpp`:** Switched from the 3-tick bounded demo to `runContinuous` with `SIGINT`/`SIGTERM` clean shutdown and `1000 ms` wall-clock pacing.
+3. **`test/test_simulation_loop.cpp`:** Added 5 test functions covering `runContinuous` validation, states, stop/pause semantics, and `steady_clock` pacing.
+4. **`PROJECT_CONTEXT.md`:** Updated documentation to match current code (also fixed the stale `kInitialTicks = 1` note).
 
-Unchanged by design: `simulation_clock.h`, `simulation_clock.cpp`, clock state transitions, `SimulationLoop` public API, and C++20 configuration.
+Unchanged by design: `simulation_clock.h`, `simulation_clock.cpp`, clock state transitions, `SimulationLoop::run(maxTicks)`, `CMakeLists.txt`, and C++20 configuration.
 
 ---
 
@@ -108,11 +117,11 @@ Unchanged by design: `simulation_clock.h`, `simulation_clock.cpp`, clock state t
 ```bash
 cmake -S . -B build
 cmake --build build
-./build/genesis
+./build/genesis        # runs continuously; press Ctrl+C to stop cleanly
 ctest --test-dir build --output-on-failure
 ```
 
-Verified on `g++ 13.3.0` / `cmake 3.28.3` with `-Wall -Wextra -Wpedantic -fsanitize=address,undefined -g` (0 warnings, 0 sanitizer errors, `1/1` CTest passed). Not yet re-run on `G++ 15.2.0` / `CMake 4.2.3`.
+Verified on `g++ 13.3.0` / `cmake 3.28.3` with `-Wall -Wextra -Wpedantic` and sanitizers (`-fsanitize=address,undefined -g`). Not yet re-run on `G++ 15.2.0` / `CMake 4.2.3`.
 
 ---
 

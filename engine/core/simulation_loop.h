@@ -25,6 +25,14 @@ public:
     // Returns the number of ticks executed.
     std::size_t run(std::size_t maxTicks);
 
+    // Continuously advances the simulation until shouldStop() returns true,
+    // the clock is Stopped or NotStarted, or the clock is Paused with a zero
+    // real-time interval (to avoid busy-waiting).
+    // realTimeInterval paces iterations with steady_clock independently of
+    // SimulationClock's simulation timestep. Returns the number of ticks executed.
+    std::size_t runContinuous(const std::function<bool()>& shouldStop,
+                              Duration realTimeInterval = Duration::zero());
+
     std::size_t systemCount() const { return systems_.size(); }
 
 private:
