@@ -9,14 +9,20 @@ int main() {
     genesis::SimulationClock clock;
     genesis::SimulationLoop loop(clock);
 
-    // No simulation systems are registered yet; run a bounded initial tick
-    // so the entry point executes cleanly until full scheduling is added.
-    constexpr std::size_t kInitialTicks = 1;
+    std::size_t updateCount = 0;
+    loop.addSystem([&](genesis::SimulationLoop::Duration dt) {
+        ++updateCount;
+        std::cout << "Tick update #" << updateCount
+                  << " (dt_ms=" << dt.count() << ")\n";
+    });
+
+    constexpr std::size_t kTicksToRun = 3;
     clock.start();
-    const std::size_t executedTicks = loop.run(kInitialTicks);
+    const std::size_t executedTicks = loop.run(kTicksToRun);
     clock.stop();
 
     std::cout << "Simulation stopped: ticks=" << executedTicks
+              << " updates=" << updateCount
               << " elapsed_ms=" << clock.elapsed().count() << '\n';
     return 0;
 }
