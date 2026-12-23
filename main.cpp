@@ -1,24 +1,22 @@
+#include <cstddef>
 #include <iostream>
 #include "engine/core/simulation_clock.h"
+#include "engine/core/simulation_loop.h"
 
 int main() {
-    std::cout << "Project Genesis initialized!\n";
+    std::cout << "Project Genesis initialized.\n";
 
     genesis::SimulationClock clock;
-    auto report = [&](const char* label) {
-        std::cout << label << ": ticks=" << clock.tickCount()
-                  << " elapsed_ms=" << clock.elapsed().count() << '\n';
-    };
+    genesis::SimulationLoop loop(clock);
 
-    clock.tick();   report("before start");   // expect 0
+    // No simulation systems are registered yet; run a bounded initial tick
+    // so the entry point executes cleanly until full scheduling is added.
+    constexpr std::size_t kInitialTicks = 1;
     clock.start();
-    clock.tick();
-    clock.tick();   report("running");        // expect 2
-    clock.pause();
-    clock.tick();   report("paused");         // expect 2
-    clock.resume();
-    clock.tick();   report("resumed");        // expect 3
+    const std::size_t executedTicks = loop.run(kInitialTicks);
     clock.stop();
-    clock.start();
-    clock.tick();   report("stopped");        // expect 3
+
+    std::cout << "Simulation stopped: ticks=" << executedTicks
+              << " elapsed_ms=" << clock.elapsed().count() << '\n';
+    return 0;
 }

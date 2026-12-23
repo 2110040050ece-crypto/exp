@@ -147,6 +147,42 @@ void testAddSystemDuringTickStartsNextTick() {
     check(addedCalls == 1, "newly added system runs starting next tick");
 }
 
+void testAddSystemDuringExecutionTriggersReallocationSafely() {
+    genesis::SimulationClock clock;
+    genesis::SimulationLoop loop(clock);
+    constexpr std::size_t kSystemsToAdd = 32;
+
+    std::size_t spawnedCalls = 0;
+    std::size_t originalCalls = 0;
+    int markerAfterRealloc = 0;
+    bool registered = false;
+
+    // Captures a value inline (marker) and reads it after forcing vector
+    // reallocation from inside this executing callback. Without snapshotting
+    // systems_, reallocating the vector would destroy the active callback object.
+    loop.addSystem([&, marker = 42](genesis::SimulationLoop::Duration) {
+        ++originalCalls;
+        if (!registered) {
+            registered = true;
+            for (std::size_t i = 0; i < kSystemsToAdd; ++i) {
+                loop.addSystem([&](genesis::SimulationLoop::Duration) { ++spawnedCalls; });
+            }
+        }
+        markerAfterRealloc = marker;
+    });
+
+    clock.start();
+    check(loop.step(), "step succeeds while callback triggers reallocation");
+    check(markerAfterRealloc == 42, "captured state remains valid after reallocation");
+    check(originalCalls == 1, "original system ran once on tick 1");
+    check(loop.systemCount() == 1 + kSystemsToAdd, "all newly registered systems recorded");
+    check(spawnedCalls == 0, "newly registered systems do not run during tick 1");
+
+    check(loop.step(), "next step runs original and newly registered systems");
+    check(originalCalls == 2, "original system ran on tick 2");
+    check(spawnedCalls == kSystemsToAdd, "all newly registered systems ran once on tick 2");
+}
+
 }  // namespace
 
 int main() {
@@ -155,6 +191,7 @@ int main() {
     testSystemExecutionOrder();
     testRunBoundedAndEarlyStop();
     testAddSystemDuringTickStartsNextTick();
+    testAddSystemDuringExecutionTriggersReallocationSafely();
 
     if (g_failures > 0) {
         std::cerr << g_failures << " check(s) failed.\n";

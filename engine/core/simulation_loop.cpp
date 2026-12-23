@@ -19,11 +19,12 @@ bool SimulationLoop::step() {
         return false;
     }
 
-    // Index-based snapshot avoids iterator invalidation if a system
-    // registers another system during a tick; new systems start next tick.
-    const std::size_t count = systems_.size();
-    for (std::size_t i = 0; i < count; ++i) {
-        systems_[i](dt);
+    // Snapshot systems_ so callbacks remain valid even if a running system
+    // registers another system and triggers vector reallocation.
+    // Newly registered systems start on the next tick.
+    const std::vector<UpdateCallback> snapshot = systems_;
+    for (const auto& system : snapshot) {
+        system(dt);
     }
     return true;
 }
