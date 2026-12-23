@@ -1,0 +1,11 @@
+build/
+build_vm/
+build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+CTestTestfile.cmake
+Testing/
+*.o
+*.d
