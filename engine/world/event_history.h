@@ -27,7 +27,18 @@ public:
     // Allocation failure throws and consumes no ID.
     std::optional<std::uint64_t> append(std::chrono::milliseconds time, EventClass category);
     std::vector<EventRecord> records() const;  // ordered by time, then ID
-    void apply(const Policy& policy);          // nothing happens automatically
+    // Records with from <= time <= to, in the same order. Empty if from > to.
+    std::vector<EventRecord> recordsBetween(std::chrono::milliseconds from,
+                                            std::chrono::milliseconds to) const;
+    // The stored record with this ID, archived or not; nullopt if there is none.
+    // Searches linearly.
+    std::optional<EventRecord> find(std::uint64_t id) const;
+    // Nothing happens unless this is called. The policy is asked about every
+    // record present at the start, before any is changed, so if it (or an
+    // allocation) throws, apply changes nothing. Changes the policy itself
+    // makes to this history are not undone; records it appends are not asked
+    // about in the same call.
+    void apply(const Policy& policy);
 
 private:
     friend struct EventHistoryTestAccess;
