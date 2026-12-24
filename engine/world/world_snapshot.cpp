@@ -14,8 +14,8 @@ void advanceTo(std::uint64_t& next, std::uint64_t captured) noexcept {
 }  // namespace
 
 void WorldSnapshot::restoreTo(WorldState& world) const {
-    const EntityRegistry& fromEntities = world_.ordinaryEntities();
-    const EventHistory& fromEvents = world_.events();
+    const EntityRegistry& fromEntities = world_->ordinaryEntities();
+    const EventHistory& fromEvents = world_->events();
     EntityRegistry& entities = world.ordinaryEntities();
     EventHistory& events = world.events();
 

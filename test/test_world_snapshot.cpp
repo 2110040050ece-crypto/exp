@@ -10,6 +10,37 @@ static_assert(!std::is_copy_constructible_v<genesis::SimulationClock>);
 static_assert(!std::is_constructible_v<genesis::WorldSnapshot, const genesis::WorldState&,
                                        const genesis::SimulationClock&>);
 
+// Ordinary code cannot replace or duplicate a world or its subsystems.
+template <class T>
+constexpr bool kSealed =
+    !std::is_copy_constructible_v<T> && !std::is_move_constructible_v<T> &&
+    !std::is_copy_assignable_v<T> && !std::is_move_assignable_v<T> &&
+    !std::is_swappable_v<T>;
+static_assert(kSealed<genesis::WorldState>);
+static_assert(kSealed<genesis::EntityRegistry>);
+static_assert(kSealed<genesis::EventHistory>);
+
+template <class W>
+concept AssignsWorld = requires(W& w, const genesis::WorldSnapshot& s) { w = s.world(); };
+template <class W>
+concept AssignsEntities = requires(W& w, const genesis::WorldSnapshot& s) {
+    w.ordinaryEntities() = s.world().ordinaryEntities();
+};
+template <class W>
+concept AssignsEvents = requires(W& w, const genesis::WorldSnapshot& s) {
+    w.events() = s.world().events();
+};
+template <class W>
+concept ResetsSubsystems = requires(W& w) { w.events() = {}; } ||
+                           requires(W& w) { w.ordinaryEntities() = {}; };
+static_assert(!AssignsWorld<genesis::WorldState>);
+static_assert(!AssignsEntities<genesis::WorldState>);
+static_assert(!AssignsEvents<genesis::WorldState>);
+static_assert(!ResetsSubsystems<genesis::WorldState>);
+static_assert(std::is_copy_constructible_v<genesis::WorldSnapshot>);
+static_assert(std::is_copy_assignable_v<genesis::WorldSnapshot>);
+static_assert(std::is_nothrow_move_constructible_v<genesis::WorldSnapshot>);
+
 namespace genesis {
 struct EntityRegistryTestAccess {
     static void setNext(EntityRegistry& r, std::uint64_t v) { r.next_ = v; }
@@ -289,6 +320,27 @@ int main() {
         s.snapshots().back().restoreTo(other2);
         check(!other2.events().append(ms{40}, EventClass::Major) &&
               !other2.ordinaryEntities().create(), "captured exhaustion kept");
+    }
+
+    // Snapshot copies and moves stay usable and independent of the live world.
+    {
+        SimulationClock c;
+        WorldState w;
+        SnapshotController s(c, w);
+        const auto id = *w.ordinaryEntities().create();
+        w.events().append(std::chrono::milliseconds{1}, EventClass::Major);
+        s.capture();
+        WorldSnapshot source = s.snapshots().back();
+        const WorldSnapshot moved = std::move(source);
+        s.capture();
+        source = s.snapshots().back();
+        w.ordinaryEntities().remove(id);
+        w.events().apply([](const EventRecord&) { return Retention::Discard; });
+        s.applyRetention([](const WorldSnapshot&) { return false; });
+        for (const WorldSnapshot* x : {&moved, static_cast<const WorldSnapshot*>(&source)}) {
+            check(x->world().ordinaryEntities().contains(id) &&
+                  x->world().events().records().size() == 1, "copy outlives and is frozen");
+        }
     }
     return failures ? 1 : 0;
 }

@@ -1,4 +1,5 @@
 #include "event_history.h"
+#include <cstddef>
 #include <stdexcept>
 
 namespace genesis {
@@ -16,16 +17,42 @@ std::vector<EventRecord> EventHistory::records() const {
     return out;
 }
 
+std::vector<EventRecord> EventHistory::recordsBetween(std::chrono::milliseconds from,
+                                                      std::chrono::milliseconds to) const {
+    std::vector<EventRecord> out;
+    for (auto it = records_.lower_bound({from, 0});
+         it != records_.end() && it->first.first <= to; ++it) {
+        out.push_back(it->second);
+    }
+    return out;
+}
+
+std::optional<EventRecord> EventHistory::find(std::uint64_t id) const {
+    for (const auto& [key, record] : records_) {
+        if (key.second == id) return record;
+    }
+    return std::nullopt;
+}
+
 void EventHistory::apply(const Policy& policy) {
     if (!policy) throw std::invalid_argument("policy must not be empty");
-    for (auto it = records_.begin(); it != records_.end();) {
-        const Retention action = policy(it->second);
-        if (action == Retention::Discard) {
-            it = records_.erase(it);
-            continue;
+
+    // Ask first. The policy sees a copy, so it may safely use this history.
+    const std::vector<EventRecord> asked = records();
+    std::vector<Retention> actions;
+    actions.reserve(asked.size());
+    for (const auto& record : asked) actions.push_back(policy(record));
+
+    // Nothing below can throw.
+    for (std::size_t i = 0; i < asked.size(); ++i) {
+        if (actions[i] == Retention::Keep) continue;
+        const auto it = records_.find({asked[i].time, asked[i].id});
+        if (it == records_.end()) continue;
+        if (actions[i] == Retention::Discard) {
+            records_.erase(it);
+        } else {
+            it->second.archived = true;
         }
-        if (action == Retention::Archive) it->second.archived = true;
-        ++it;
     }
 }
 

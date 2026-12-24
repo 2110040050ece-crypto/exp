@@ -7,6 +7,11 @@
 template <class T> concept CanMutate = requires(T& w) { w.ordinaryEntities().create(); };
 static_assert(CanMutate<genesis::WorldState>);
 static_assert(!CanMutate<const genesis::WorldState>);
+template <class T> concept CanRemove = requires(T& w) {
+    w.ordinaryEntities().remove(genesis::EntityId{});
+};
+static_assert(CanRemove<genesis::WorldState>);
+static_assert(!CanRemove<const genesis::WorldState>);
 
 int main() {
     genesis::WorldState world;

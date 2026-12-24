@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <vector>
 #include "../core/simulation_clock.h"
 #include "world_state.h"
@@ -14,6 +15,11 @@ class WorldSnapshot {
 public:
     static constexpr std::uint32_t kVersion = 1;
 
+    // Copies share the captured state, which never changes. No move operations
+    // are declared, so a moved-from snapshot stays valid.
+    WorldSnapshot(const WorldSnapshot&) = default;
+    WorldSnapshot& operator=(const WorldSnapshot&) = default;
+
     // Replaces the live entities and event records, including archived status,
     // with the captured ones. Neither ID allocator moves backwards, so issued
     // IDs are not reused. The clock is untouched. If copying throws, the world
@@ -21,7 +27,7 @@ public:
     void restoreTo(WorldState& world) const;
 
     std::uint32_t version() const noexcept { return version_; }
-    const WorldState& world() const noexcept { return world_; }
+    const WorldState& world() const noexcept { return *world_; }
     std::chrono::milliseconds elapsed() const noexcept { return elapsed_; }
     std::uint64_t tick() const noexcept { return tick_; }
 
@@ -29,10 +35,10 @@ private:
     // Only the controller creates snapshots, so none can skip its checks.
     friend class SnapshotController;
     WorldSnapshot(const WorldState& world, const SimulationClock& clock)
-        : world_(world), elapsed_(clock.elapsed()), tick_(clock.tickCount()) {}
+        : world_(new WorldState(world)), elapsed_(clock.elapsed()), tick_(clock.tickCount()) {}
 
     std::uint32_t version_ = kVersion;
-    WorldState world_;
+    std::shared_ptr<const WorldState> world_;
     std::chrono::milliseconds elapsed_;
     std::uint64_t tick_;
 };

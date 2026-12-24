@@ -165,13 +165,29 @@ Verified on `g++ 13.3.0` / `cmake 3.28.3` with `-Wall -Wextra -Wpedantic` and sa
 ## EntityRegistry (Issue #4)
 `engine/world/`: strong `EntityId` (0 invalid) and identity-only `EntityRegistry` with `create`, `contains`, `remove`. IDs are never reused. Tests: `entity_registry`, `entity_registry_alloc`.
 
+Guarantees covered by tests: a failed allocation in `create` throws and consumes no ID (`entity_registry_alloc`); the last ID (`UINT64_MAX`) is issued once, after which `create` returns `nullopt` without wrapping or reuse (`entity_registry`).
+
+Verification of the code at `9c5ddd8`, 2026-12-24 (CMake 3.28.3, full build and CTest, `-Wall -Wextra -Wpedantic -Werror`):
+
+| Compiler | Build | Result |
+|---|---|---|
+| g++ 13.3.0 | ASan/UBSan (`-fno-sanitize-recover=all`) | 3/3 passed |
+| g++ 13.3.0 | no sanitizers | 3/3 passed |
+| clang++ 18.1.3 | no sanitizers | 3/3 passed |
+
+Not run: g++ 15, CMake 4.x, Clang with sanitizers (runtime not installed).
+
+Changed files for Issue #4: `CMakeLists.txt`, `PROJECT_CONTEXT.md`, `engine/world/entity_identity.h`, `engine/world/entity_registry.h`, `engine/world/entity_registry.cpp`, `test/test_entity_registry.cpp`, `test/test_entity_registry_alloc.cpp`.
+
 ## WorldState (Issue #5)
 Owns one `EntityRegistry`; `main` constructs the single instance. Systems receive it by explicit capture in their callback (`const` reference when read-only). Test: `world_state`.
 
 ## EventHistory (Issue #6)
-Record store owned by `WorldState` and reached through `events()` (mutable or `const`): ID, simulation time, major/minor, archived flag; policy-driven retention, no payload or durations. IDs are never reused; `append` returns `nullopt` when they run out. Test: `event_history`.
+Record store owned by `WorldState` and reached through `events()` (mutable or `const`): ID, simulation time, major/minor, archived flag; policy-driven retention, no payload or durations. IDs are never reused; `append` returns `nullopt` when they run out. Retrieval: `records()`, `find(id)` and `recordsBetween(from, to)` (inclusive), ordered by time then ID. `apply` asks the policy about every record before changing any, so a throwing policy leaves its records unchanged. Test: `event_history`.
 
 ## World snapshots (Issue #7)
 In-memory `WorldSnapshot` and `SnapshotController`. A snapshot holds all current `WorldState` data: live ordinary entities, event records (including archived status) and both ID allocators. `restoreTo` replaces the live entities and event records, so anything added after the capture is removed, and anything removed, archived or discarded after it is brought back to its captured state. Neither allocator moves backwards, and an exhausted one stays exhausted. Clock elapsed time and tick count are recorded as metadata and never restored. Auto capture is off by default; when on, one per Running to Paused transition. Manual capture is always available. During a `SimulationLoop` tick, captures wait until all systems finish; if a tick throws, pending and later captures are refused.
 
 Failed ticks are permanent for that clock: there is no rollback, so partial changes may remain. Recovery: copy a snapshot taken before the failure, call `restoreTo` on the same `WorldState` (issued IDs are not reused), then create a new clock, loop (register systems again) and controller. This does not restore the clock time or any state held outside `WorldState`, and with auto capture off there may be no snapshot to use. The code does not enforce the restore step. If building a snapshot throws, the exception propagates (from `step()` for a deferred capture), the tick is not marked failed, and `missedCaptures()` counts the lost requests; they are not retried. This differs from a failed tick: when a system throws, pending automatic and manual requests are intentionally discarded, `missedCaptures()` does not change, and `updateFailed()` is true (even though `capture()` had returned true). Snapshot format version is `version()` (currently 1; in memory only). The controller owns the clock's single pause observer and refuses to replace another. Retention runs only when `applyRetention` is called. Test: `world_snapshot`.
+
+`WorldState`, `EntityRegistry` and `EventHistory` cannot be assigned, moved, swapped or copied by ordinary code, so `restoreTo` is the only public way to put captured state into an existing world. Only `WorldSnapshot` copies a `WorldState`; snapshot copies share that immutable state. C++ cannot stop deliberate workarounds such as destroying and reconstructing the object in place.

@@ -9,12 +9,20 @@ namespace genesis {
 // Must outlive any system that holds a reference to it.
 class WorldState {
 public:
+    WorldState() = default;
+    // Not assignable: an older value would move ID allocators backwards.
+    WorldState& operator=(const WorldState&) = delete;
+    WorldState& operator=(WorldState&&) = delete;
+
     EntityRegistry& ordinaryEntities() noexcept { return ordinaryEntities_; }
     const EntityRegistry& ordinaryEntities() const noexcept { return ordinaryEntities_; }
     EventHistory& events() noexcept { return events_; }
     const EventHistory& events() const noexcept { return events_; }
 
 private:
+    friend class WorldSnapshot;
+    WorldState(const WorldState&) = default;  // only snapshots copy a world
+
     EntityRegistry ordinaryEntities_;
     EventHistory events_;
 };
