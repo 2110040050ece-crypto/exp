@@ -155,6 +155,30 @@ int main() {
         check(s.snapshots().empty() && !s.capture() && s.snapshots().empty(),
               "partial tick not captured");
     }
+    // Requests made before a later system throws are discarded, not "missed".
+    {
+        SimulationClock c;
+        SimulationLoop loop(c);
+        SnapshotController s(c, world, true);
+        bool accepted = false;
+        loop.addSystem([&](SimulationLoop::Duration) {
+            c.pause();             // automatic request
+            accepted = s.capture();  // manual request
+        });
+        loop.addSystem([](SimulationLoop::Duration) {
+            throw std::runtime_error("later system failed");
+        });
+        c.start();
+        s.capture();  // taken before the tick, so it is kept
+        bool threw = false;
+        try { loop.step(); } catch (const std::runtime_error&) { threw = true; }
+        check(threw && accepted && c.updateFailed(), "tick failed after requests");
+        check(s.snapshots().size() == 1 && s.snapshots()[0].tick() == 0,
+              "pending requests discarded, earlier snapshot kept");
+        check(s.missedCaptures() == 0, "discarded requests are not missed captures");
+        check(!s.capture() && s.snapshots().size() == 1, "later capture refused");
+    }
+
     // Observer tokens run out without wrapping.
     {
         SimulationClock c;

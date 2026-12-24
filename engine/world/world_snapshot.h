@@ -50,13 +50,17 @@ public:
     SnapshotController(const SnapshotController&) = delete;
     SnapshotController& operator=(const SnapshotController&) = delete;
 
-    // Captures now, or at the end of the current tick. Returns false if a
-    // failed tick means no consistent state can be promised.
+    // Captures now, or at the end of the current tick. Returns false if a tick
+    // has already failed. During a tick, true only means the request was
+    // accepted: if a system then throws, it is intentionally discarded.
     bool capture();
     void setSnapshotOnPause(bool enabled) noexcept { onPause_ = enabled; }
     const std::vector<WorldSnapshot>& snapshots() const noexcept { return snapshots_; }
 
-    // Requests lost because building the snapshot threw. The exception still
+    // Counts only requests lost because building or storing the snapshot threw
+    // (in practice, allocation failure). Requests discarded because a system
+    // failed the tick are not counted; see SimulationClock::updateFailed().
+    // The exception still
     // propagates, even out of step() after a tick that completed; the clock does
     // not count that as a failed tick. Lost requests are not retried, since the
     // state may have changed since.
