@@ -178,3 +178,6 @@ Verification of the code at `9c5ddd8`, 2026-12-24 (CMake 3.28.3, full build and 
 Not run: g++ 15, CMake 4.x, Clang with sanitizers (runtime not installed).
 
 Changed files for Issue #4: `CMakeLists.txt`, `PROJECT_CONTEXT.md`, `engine/world/entity_identity.h`, `engine/world/entity_registry.h`, `engine/world/entity_registry.cpp`, `test/test_entity_registry.cpp`, `test/test_entity_registry_alloc.cpp`.
+
+## WorldState (Issue #5)
+Owns one `EntityRegistry`; `main` constructs the single instance. Systems receive it by explicit capture in their callback (`const` reference when read-only). Test: `world_state`.
