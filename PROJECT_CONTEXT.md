@@ -174,6 +174,7 @@ There is exactly one universe and one live `WorldState`. It has two distinct per
 **Restoring a snapshot rolls Event History back to match it exactly.** Events created after the capture leave the active timeline, and records, archival status and other metadata return to their captured values. Issued event IDs are never reused, including IDs of records removed by the rollback.
 
 **Status: neither save file is implemented.** `EventHistory` and `WorldSnapshot` are in memory only. Persistence needs its own approved design, which must cover:
+- A durable universe identity. Snapshot ownership is tied to the in-memory `WorldState` instance, so after a restart no earlier snapshot could be restored without one.
 - Saving the ID high-water marks durably and applying them on load. A snapshot holds the allocators as they were at capture, so loading an older one into a new process from that alone would reissue IDs.
 - Rewriting the Event History file on rollback so its active timeline matches the restored snapshot, consistently even if the program stops partway.
 - Whether rolled-back events are kept anywhere outside the active timeline (undecided).

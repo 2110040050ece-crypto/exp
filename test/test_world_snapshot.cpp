@@ -408,5 +408,35 @@ int main() {
         check(same(history, early.world().events()), "repeat restore is stable");
         check(*history.append(ms{40}, EventClass::Minor) > next, "IDs stay monotonic");
     }
+
+    // A pristine new world, and a replacement at the same address, are both
+    // different instances from the one that created the snapshot.
+    {
+        using ms = std::chrono::milliseconds;
+        SimulationClock c;
+        std::optional<WorldState> owner;
+        owner.emplace();
+        std::optional<WorldSnapshot> taken;
+        {
+            SnapshotController s(c, *owner);
+            owner->ordinaryEntities().create();
+            owner->events().append(ms{10}, EventClass::Major);
+            s.capture();
+            taken = s.snapshots().back();
+        }
+        auto rejected = [&](WorldState& target) {
+            try { taken->restoreTo(target); } catch (const std::invalid_argument&) { return true; }
+            return false;
+        };
+        WorldState pristine;
+        check(rejected(pristine) && pristine.events().records().empty() &&
+              pristine.ordinaryEntities().create()->value() == 1 &&
+              pristine.events().append(ms{1}, EventClass::Major) == 1,
+              "pristine world rejected and unchanged");
+        owner.reset();
+        owner.emplace();
+        check(rejected(*owner) && owner->events().records().empty(),
+              "recreated world rejected");
+    }
     return failures ? 1 : 0;
 }
