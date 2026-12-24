@@ -34,3 +34,8 @@ add_executable(test_world_snapshot test/test_world_snapshot.cpp
     engine/core/simulation_clock.cpp engine/core/simulation_loop.cpp
     engine/world/entity_registry.cpp engine/world/world_snapshot.cpp)
 add_test(NAME world_snapshot COMMAND test_world_snapshot)
+
+add_executable(test_snapshot_alloc test/test_snapshot_alloc.cpp
+    engine/core/simulation_clock.cpp engine/core/simulation_loop.cpp
+    engine/world/entity_registry.cpp engine/world/world_snapshot.cpp)
+add_test(NAME snapshot_alloc COMMAND test_snapshot_alloc)

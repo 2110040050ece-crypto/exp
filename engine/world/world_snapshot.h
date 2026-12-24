@@ -56,16 +56,24 @@ public:
     void setSnapshotOnPause(bool enabled) noexcept { onPause_ = enabled; }
     const std::vector<WorldSnapshot>& snapshots() const noexcept { return snapshots_; }
 
+    // Requests lost because building the snapshot threw. The exception still
+    // propagates, even out of step() after a tick that completed; the clock does
+    // not count that as a failed tick. Lost requests are not retried, since the
+    // state may have changed since.
+    std::size_t missedCaptures() const noexcept { return missed_; }
+
     // Removes what the policy rejects and returns how many. Never runs on its own.
     std::size_t applyRetention(const RetentionPolicy& keep);
 
 private:
     void finishUpdate(bool completed);
+    void take(std::size_t count);
 
     SimulationClock& clock_;
     const WorldState& world_;
     bool onPause_;
     std::size_t pending_ = 0;
+    std::size_t missed_ = 0;
     std::uint64_t token_ = 0;
     std::vector<WorldSnapshot> snapshots_;
 };

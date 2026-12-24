@@ -27,7 +27,7 @@ bool SnapshotController::capture() {
     if (clock_.updating()) {
         ++pending_;
     } else {
-        snapshots_.push_back(WorldSnapshot(world_, clock_));
+        take(1);
     }
     return true;
 }
@@ -35,7 +35,17 @@ bool SnapshotController::capture() {
 void SnapshotController::finishUpdate(bool completed) {
     const std::size_t requested = std::exchange(pending_, 0);
     if (!completed) return;
-    for (std::size_t i = 0; i < requested; ++i) snapshots_.push_back(WorldSnapshot(world_, clock_));
+    take(requested);
+}
+
+void SnapshotController::take(std::size_t count) {
+    std::size_t done = 0;
+    try {
+        for (; done < count; ++done) snapshots_.push_back(WorldSnapshot(world_, clock_));
+    } catch (...) {
+        missed_ += count - done;
+        throw;
+    }
 }
 
 std::size_t SnapshotController::applyRetention(const RetentionPolicy& keep) {
