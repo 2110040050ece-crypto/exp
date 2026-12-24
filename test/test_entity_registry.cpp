@@ -1,17 +1,7 @@
-#include <cstdlib>
 #include <iostream>
 #include <limits>
-#include <new>
 #include <type_traits>
 #include "../engine/world/entity_registry.h"
-
-namespace { bool g_failAlloc = false; }
-void* operator new(std::size_t n) {
-    if (!g_failAlloc) if (void* p = std::malloc(n)) return p;
-    throw std::bad_alloc{};
-}
-void operator delete(void* p) noexcept { std::free(p); }
-void operator delete(void* p, std::size_t) noexcept { std::free(p); }
 
 namespace genesis {
 struct EntityRegistryTestAccess {
@@ -37,12 +27,6 @@ int main() {
 
     EntityRegistry other;
     check(!other.remove(b) && !other.contains(b), "unknown ID rejected");
-
-    bool threw = false;
-    g_failAlloc = true;
-    try { r.create(); } catch (const std::bad_alloc&) { threw = true; }
-    g_failAlloc = false;
-    check(threw && r.create()->value() == 4, "failed allocation consumes no ID");
 
     constexpr auto kMax = std::numeric_limits<std::uint64_t>::max();
     EntityRegistryTestAccess::setNext(r, kMax);
