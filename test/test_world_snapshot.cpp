@@ -359,6 +359,9 @@ int main() {
             check(x->world().ordinaryEntities().contains(id) &&
                   x->world().events().records().size() == 1, "copy outlives and is frozen");
         }
+        moved.restoreTo(w);
+        check(w.ordinaryEntities().contains(id) && w.events().records().size() == 1,
+              "copied snapshot retains source-world identity");
     }
 
     // Restoring rolls the event timeline back to exactly the selected snapshot.
