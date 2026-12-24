@@ -123,8 +123,8 @@ int main() {
           fresh.events().find(freshEvent).has_value(),
           "cross-world restore rejected without changing target");
     check(fresh.ordinaryEntities().create()->value() > freshEntity.value() &&
-          fresh.events().append(std::chrono::milliseconds{8}, EventClass::Major)->value() >
-              freshEvent.value(),
+          *fresh.events().append(std::chrono::milliseconds{8}, EventClass::Major) >
+              freshEvent,
           "rejected cross-world restore preserves target allocators");
     // Listener ownership.
     {
