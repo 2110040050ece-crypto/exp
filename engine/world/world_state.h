@@ -1,4 +1,5 @@
 #pragma once
+#include <memory>
 #include "entity_registry.h"
 #include "event_history.h"
 
@@ -22,6 +23,12 @@ public:
 private:
     friend class WorldSnapshot;
     WorldState(const WorldState&) = default;  // only snapshots copy a world
+
+    // Snapshot copies share this opaque token with their source world.
+    // Independently constructed worlds always receive distinct identities.
+    struct IdentityToken {};
+    std::shared_ptr<const IdentityToken> identity_ =
+        std::make_shared<const IdentityToken>();
 
     EntityRegistry ordinaryEntities_;
     EventHistory events_;
