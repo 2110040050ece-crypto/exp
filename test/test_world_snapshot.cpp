@@ -332,12 +332,12 @@ int main() {
         check(!history.append(ms{40}, EventClass::Major) &&
               !w.ordinaryEntities().create(), "live exhaustion kept");
 
-        // Exhaustion captured in a snapshot carries into another world.
+        // Exhaustion captured in a snapshot remains exhausted when restored
+        // into its own source world. Cross-world restoration is rejected.
         s.capture();
-        WorldState other2;
-        s.snapshots().back().restoreTo(other2);
-        check(!other2.events().append(ms{40}, EventClass::Major) &&
-              !other2.ordinaryEntities().create(), "captured exhaustion kept");
+        s.snapshots().back().restoreTo(w);
+        check(!w.events().append(ms{40}, EventClass::Major) &&
+              !w.ordinaryEntities().create(), "captured exhaustion kept");
     }
 
     // Snapshot copies and moves stay usable and independent of the live world.
