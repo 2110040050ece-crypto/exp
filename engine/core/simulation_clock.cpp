@@ -1,4 +1,5 @@
 #include "simulation_clock.h"
+#include <limits>
 #include <stdexcept>
 
 namespace genesis {
@@ -20,7 +21,7 @@ void SimulationClock::pause() {
 }
 
 std::uint64_t SimulationClock::attachObserver(Observer observer) {
-    if (token_ != 0) return 0;
+    if (token_ != 0 || lastToken_ == std::numeric_limits<std::uint64_t>::max()) return 0;
     observer_ = std::move(observer);
     token_ = ++lastToken_;
     return token_;

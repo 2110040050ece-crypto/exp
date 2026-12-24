@@ -25,13 +25,18 @@ public:
         std::function<void()> paused;              // Running -> Paused only
         std::function<void(bool)> updateFinished;  // false if the tick threw
     };
-    // Returns a nonzero token, or 0 if another observer is already attached.
+    // Returns a nonzero token, or 0 if an observer is already attached or all
+    // tokens have been used. Tokens are never reused.
     std::uint64_t attachObserver(Observer observer);
     bool detachObserver(std::uint64_t token) noexcept;
 
     // True while SimulationLoop is running the systems of a tick.
     bool updating() const noexcept { return updateDepth_ > 0; }
-    // True once a tick has failed partway; the world may be half updated.
+    // True once a tick has failed partway. Permanent: systems change the world
+    // in place with no rollback, so later successful ticks cannot show that the
+    // partial changes were undone. Recovery: restore the same WorldState from a
+    // snapshot taken before the failure, then continue with a new clock, loop
+    // and controller. See PROJECT_CONTEXT.md for what this does not restore.
     bool updateFailed() const noexcept { return updateFailed_; }
 
     // The observer refers to its owner, so a clock cannot be copied.
@@ -48,6 +53,7 @@ public:
 
 private:
     friend class SimulationLoop;
+    friend struct SimulationClockTestAccess;
     void beginUpdate() noexcept { ++updateDepth_; }
     void endUpdate(bool completed);
 

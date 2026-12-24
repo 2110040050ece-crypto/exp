@@ -1,4 +1,5 @@
 #include <iostream>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <type_traits>
@@ -6,6 +7,14 @@
 #include "../engine/world/world_snapshot.h"
 
 static_assert(!std::is_copy_constructible_v<genesis::SimulationClock>);
+static_assert(!std::is_constructible_v<genesis::WorldSnapshot, const genesis::WorldState&,
+                                       const genesis::SimulationClock&>);
+
+namespace genesis {
+struct SimulationClockTestAccess {
+    static void setLastToken(SimulationClock& c, std::uint64_t v) { c.lastToken_ = v; }
+};
+}
 
 int main() {
     using namespace genesis;
@@ -51,7 +60,10 @@ int main() {
 
     auto& entities = world.ordinaryEntities();
     const auto a = *entities.create();
-    const WorldSnapshot snap(world, other);
+    SnapshotController manual(other, world);
+    manual.capture();
+    const WorldSnapshot snap = manual.snapshots().back();
+    check(snap.version() == 1 && snap.version() == WorldSnapshot::kVersion, "format version");
     entities.remove(a);
     const auto b = *entities.create();
     check(snap.world().ordinaryEntities().contains(a) &&
@@ -142,6 +154,47 @@ int main() {
         check(threw && !c.updating() && c.updateFailed(), "failure recorded");
         check(s.snapshots().empty() && !s.capture() && s.snapshots().empty(),
               "partial tick not captured");
+    }
+    // Observer tokens run out without wrapping.
+    {
+        SimulationClock c;
+        constexpr auto kMax = std::numeric_limits<std::uint64_t>::max();
+        SimulationClockTestAccess::setLastToken(c, kMax - 1);
+        const auto last = c.attachObserver({});
+        check(last == kMax && c.detachObserver(last), "final token issued");
+        check(c.attachObserver({}) == 0 && c.attachObserver({}) == 0, "exhausted");
+        check(!c.detachObserver(0), "zero is never a token");
+        bool refused = false;
+        try { SnapshotController s(c, world); } catch (const std::logic_error&) { refused = true; }
+        check(refused, "controller refused when tokens are exhausted");
+    }
+
+    // Documented recovery after a failed tick.
+    {
+        WorldState w;
+        const auto kept = *w.ordinaryEntities().create();
+        std::optional<WorldSnapshot> good;
+        std::optional<EntityId> partial;
+        {
+            SimulationClock c;
+            SimulationLoop loop(c);
+            SnapshotController s(c, w);
+            c.start();
+            s.capture();
+            loop.addSystem([&](SimulationLoop::Duration) {
+                partial = w.ordinaryEntities().create();
+                throw std::runtime_error("system failed");
+            });
+            try { loop.step(); } catch (const std::runtime_error&) {}
+            good = s.snapshots().back();
+        }
+        good->restoreTo(w);
+        SimulationClock c;
+        SnapshotController s(c, w);
+        check(w.ordinaryEntities().contains(kept) && !w.ordinaryEntities().contains(*partial),
+              "partial change removed");
+        check(s.capture(), "new clock can capture");
+        check(w.ordinaryEntities().create()->value() > partial->value(), "no ID reuse");
     }
     return failures ? 1 : 0;
 }

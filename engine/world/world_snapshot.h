@@ -14,18 +14,22 @@ class WorldSnapshot {
 public:
     static constexpr std::uint32_t kVersion = 1;
 
-    WorldSnapshot(const WorldState& world, const SimulationClock& clock)
-        : world_(world), elapsed_(clock.elapsed()), tick_(clock.tickCount()) {}
-
     // Restores the live entities. The ID allocator never moves backwards,
     // so IDs issued after the capture are not reused. The clock is untouched.
     void restoreTo(WorldState& world) const;
 
+    std::uint32_t version() const noexcept { return version_; }
     const WorldState& world() const noexcept { return world_; }
     std::chrono::milliseconds elapsed() const noexcept { return elapsed_; }
     std::uint64_t tick() const noexcept { return tick_; }
 
 private:
+    // Only the controller creates snapshots, so none can skip its checks.
+    friend class SnapshotController;
+    WorldSnapshot(const WorldState& world, const SimulationClock& clock)
+        : world_(world), elapsed_(clock.elapsed()), tick_(clock.tickCount()) {}
+
+    std::uint32_t version_ = kVersion;
     WorldState world_;
     std::chrono::milliseconds elapsed_;
     std::uint64_t tick_;
@@ -39,7 +43,7 @@ public:
     // Returns true to keep a snapshot.
     using RetentionPolicy = std::function<bool(const WorldSnapshot&)>;
 
-    // Throws std::logic_error if the clock already has an observer.
+    // Throws std::logic_error if the clock cannot accept an observer.
     SnapshotController(SimulationClock& clock, const WorldState& world,
                        bool snapshotOnPause = false);
     ~SnapshotController() { clock_.detachObserver(token_); }

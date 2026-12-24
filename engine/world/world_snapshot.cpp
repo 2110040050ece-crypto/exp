@@ -19,7 +19,7 @@ SnapshotController::SnapshotController(SimulationClock& clock, const WorldState&
     : clock_(clock), world_(world), onPause_(snapshotOnPause) {
     token_ = clock_.attachObserver({[this] { if (onPause_) capture(); },
                                     [this](bool completed) { finishUpdate(completed); }});
-    if (token_ == 0) throw std::logic_error("clock already has an observer");
+    if (token_ == 0) throw std::logic_error("cannot attach a clock observer");
 }
 
 bool SnapshotController::capture() {
@@ -27,7 +27,7 @@ bool SnapshotController::capture() {
     if (clock_.updating()) {
         ++pending_;
     } else {
-        snapshots_.emplace_back(world_, clock_);
+        snapshots_.push_back(WorldSnapshot(world_, clock_));
     }
     return true;
 }
@@ -35,7 +35,7 @@ bool SnapshotController::capture() {
 void SnapshotController::finishUpdate(bool completed) {
     const std::size_t requested = std::exchange(pending_, 0);
     if (!completed) return;
-    for (std::size_t i = 0; i < requested; ++i) snapshots_.emplace_back(world_, clock_);
+    for (std::size_t i = 0; i < requested; ++i) snapshots_.push_back(WorldSnapshot(world_, clock_));
 }
 
 std::size_t SnapshotController::applyRetention(const RetentionPolicy& keep) {
