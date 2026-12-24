@@ -14,6 +14,12 @@ void advanceTo(std::uint64_t& next, std::uint64_t captured) noexcept {
 }  // namespace
 
 void WorldSnapshot::restoreTo(WorldState& world) const {
+    // A snapshot is bound to the exact WorldState instance that created it.
+    // Check before copying or mutating anything, so rejection is side-effect-free.
+    if (world.identity_ != world_->identity_) {
+        throw std::invalid_argument("snapshot belongs to a different world");
+    }
+
     const EntityRegistry& fromEntities = world_->ordinaryEntities();
     const EventHistory& fromEvents = world_->events();
     EntityRegistry& entities = world.ordinaryEntities();
