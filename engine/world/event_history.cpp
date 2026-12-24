@@ -3,7 +3,9 @@
 
 namespace genesis {
 
-std::uint64_t EventHistory::append(std::chrono::milliseconds time, EventClass category) {
+std::optional<std::uint64_t> EventHistory::append(std::chrono::milliseconds time,
+                                                  EventClass category) {
+    if (nextId_ == 0) return std::nullopt;
     records_.emplace(std::pair{time, nextId_}, EventRecord{nextId_, time, category});
     return nextId_++;
 }

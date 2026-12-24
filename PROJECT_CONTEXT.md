@@ -163,10 +163,10 @@ Verified on `g++ 13.3.0` / `cmake 3.28.3` with `-Wall -Wextra -Wpedantic` and sa
 10. Rendering & interaction
 
 ## EntityRegistry (Issue #4)
-`engine/world/`: strong `EntityId` (0 invalid) and identity-only `EntityRegistry` with `create`, `contains`, `remove`. IDs are never reused. Test: `entity_registry`.
+`engine/world/`: strong `EntityId` (0 invalid) and identity-only `EntityRegistry` with `create`, `contains`, `remove`. IDs are never reused. Tests: `entity_registry`, `entity_registry_alloc`.
 
 ## WorldState (Issue #5)
-Owns one `EntityRegistry`; `main` constructs the single instance. Systems receive it by reference. Test: `world_state`.
+Owns one `EntityRegistry`; `main` constructs the single instance. Systems receive it by explicit capture in their callback (`const` reference when read-only). Test: `world_state`.
 
 ## EventHistory (Issue #6)
-Standalone record store (not owned by `WorldState`): ID, simulation time, major/minor, archived flag; policy-driven retention, no payload or durations. Test: `event_history`.
+Record store owned by `WorldState` and reached through `events()` (mutable or `const`): ID, simulation time, major/minor, archived flag; policy-driven retention, no payload or durations. IDs are never reused; `append` returns `nullopt` when they run out. Test: `event_history`.

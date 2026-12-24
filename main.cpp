@@ -2,6 +2,7 @@
 #include <csignal>
 #include <cstddef>
 #include <iostream>
+#include <utility>
 #include "engine/core/simulation_clock.h"
 #include "engine/core/simulation_loop.h"
 #include "engine/world/world_state.h"
@@ -23,14 +24,18 @@ int main() {
     std::cout << "Project Genesis initialized (press Ctrl+C to stop).\n" << std::flush;
 
     genesis::WorldState world;  // the single universe
+    const auto demoEntity = world.ordinaryEntities().create();
     genesis::SimulationClock clock;
     genesis::SimulationLoop loop(clock);
 
     std::size_t updateCount = 0;
-    loop.addSystem([&](genesis::SimulationLoop::Duration dt) {
+    // Systems get WorldState by explicit capture; this one only reads it.
+    loop.addSystem([&updateCount, demoEntity, &view = std::as_const(world)](
+                       genesis::SimulationLoop::Duration dt) {
         ++updateCount;
         std::cout << "Tick update #" << updateCount
-                  << " (dt_ms=" << dt.count() << ")\n" << std::flush;
+                  << " (dt_ms=" << dt.count() << " demo_entity_alive="
+                  << (demoEntity && view.ordinaryEntities().contains(*demoEntity)) << ")\n" << std::flush;
     });
 
     constexpr auto kRealTimeInterval = std::chrono::milliseconds{1000};

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -22,13 +23,16 @@ struct EventRecord {
 class EventHistory {
 public:
     using Policy = std::function<Retention(const EventRecord&)>;
-    std::uint64_t append(std::chrono::milliseconds time, EventClass category);
+    // Returns nullopt only when the ID space is exhausted; IDs never wrap.
+    // Allocation failure throws and consumes no ID.
+    std::optional<std::uint64_t> append(std::chrono::milliseconds time, EventClass category);
     std::vector<EventRecord> records() const;  // ordered by time, then ID
     void apply(const Policy& policy);          // nothing happens automatically
 
 private:
+    friend struct EventHistoryTestAccess;
     std::map<std::pair<std::chrono::milliseconds, std::uint64_t>, EventRecord> records_;
-    std::uint64_t nextId_ = 1;
+    std::uint64_t nextId_ = 1;  // 0 means exhausted
 };
 
 }  // namespace genesis
