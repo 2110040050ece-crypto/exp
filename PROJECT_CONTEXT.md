@@ -163,10 +163,10 @@ Verified on `g++ 13.3.0` / `cmake 3.28.3` with `-Wall -Wextra -Wpedantic` and sa
 10. Rendering & interaction
 
 ## EntityRegistry (Issue #4)
-`engine/world/`: strong `EntityId` (0 invalid) and identity-only `EntityRegistry` with `create`, `contains`, `remove`. IDs are never reused. Test: `entity_registry`.
+`engine/world/`: strong `EntityId` (0 invalid) and identity-only `EntityRegistry` with `create`, `contains`, `remove`. IDs are never reused. Tests: `entity_registry`, `entity_registry_alloc`.
 
 ## WorldState (Issue #5)
-Owns one `EntityRegistry`; `main` constructs the single instance. Systems receive it by reference. Test: `world_state`.
+Owns one `EntityRegistry`; `main` constructs the single instance. Systems receive it by explicit capture in their callback (`const` reference when read-only). Test: `world_state`.
 
 ## World snapshots (Issue #7)
-In-memory `WorldSnapshot` and `SnapshotController`. Auto capture is off by default; when on, one per Running to Paused transition (via `SimulationClock::setPauseListener`). Manual capture always works. Restore never moves the ID allocator backwards. No retention policy. Test: `world_snapshot`.
+In-memory `WorldSnapshot` and `SnapshotController`. Auto capture is off by default; when on, one per Running to Paused transition. Manual capture is always available. During a `SimulationLoop` tick, captures wait until all systems finish; if a tick throws, pending and later captures are refused. The controller owns the clock's single pause observer and refuses to replace another. Retention runs only when `applyRetention` is called. Restore never moves the ID allocator backwards. Test: `world_snapshot`.

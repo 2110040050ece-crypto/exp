@@ -1,6 +1,8 @@
 #pragma once
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <vector>
 #include "../core/simulation_clock.h"
 #include "world_state.h"
@@ -29,24 +31,38 @@ private:
     std::uint64_t tick_;
 };
 
-// Holds snapshots, with no retention limit. The clock and world must outlive it.
-// Uses the clock's single pause listener.
+// Holds snapshots. The clock and world must outlive it. Snapshots are only
+// taken between ticks: a request made during a SimulationLoop tick is filled
+// after all its systems finish. After a failed tick nothing more is captured.
 class SnapshotController {
 public:
+    // Returns true to keep a snapshot.
+    using RetentionPolicy = std::function<bool(const WorldSnapshot&)>;
+
+    // Throws std::logic_error if the clock already has an observer.
     SnapshotController(SimulationClock& clock, const WorldState& world,
                        bool snapshotOnPause = false);
-    ~SnapshotController() { clock_.setPauseListener({}); }
+    ~SnapshotController() { clock_.detachObserver(token_); }
     SnapshotController(const SnapshotController&) = delete;
     SnapshotController& operator=(const SnapshotController&) = delete;
 
-    void capture() { snapshots_.emplace_back(world_, clock_); }
+    // Captures now, or at the end of the current tick. Returns false if a
+    // failed tick means no consistent state can be promised.
+    bool capture();
     void setSnapshotOnPause(bool enabled) noexcept { onPause_ = enabled; }
     const std::vector<WorldSnapshot>& snapshots() const noexcept { return snapshots_; }
 
+    // Removes what the policy rejects and returns how many. Never runs on its own.
+    std::size_t applyRetention(const RetentionPolicy& keep);
+
 private:
+    void finishUpdate(bool completed);
+
     SimulationClock& clock_;
     const WorldState& world_;
     bool onPause_;
+    std::size_t pending_ = 0;
+    std::uint64_t token_ = 0;
     std::vector<WorldSnapshot> snapshots_;
 };
 
