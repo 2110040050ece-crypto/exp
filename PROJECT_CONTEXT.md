@@ -164,3 +164,17 @@ Verified on `g++ 13.3.0` / `cmake 3.28.3` with `-Wall -Wextra -Wpedantic` and sa
 
 ## EntityRegistry (Issue #4)
 `engine/world/`: strong `EntityId` (0 invalid) and identity-only `EntityRegistry` with `create`, `contains`, `remove`. IDs are never reused. Tests: `entity_registry`, `entity_registry_alloc`.
+
+Guarantees covered by tests: a failed allocation in `create` throws and consumes no ID (`entity_registry_alloc`); the last ID (`UINT64_MAX`) is issued once, after which `create` returns `nullopt` without wrapping or reuse (`entity_registry`).
+
+Verification of the code at `9c5ddd8`, 2026-12-24 (CMake 3.28.3, full build and CTest, `-Wall -Wextra -Wpedantic -Werror`):
+
+| Compiler | Build | Result |
+|---|---|---|
+| g++ 13.3.0 | ASan/UBSan (`-fno-sanitize-recover=all`) | 3/3 passed |
+| g++ 13.3.0 | no sanitizers | 3/3 passed |
+| clang++ 18.1.3 | no sanitizers | 3/3 passed |
+
+Not run: g++ 15, CMake 4.x, Clang with sanitizers (runtime not installed).
+
+Changed files for Issue #4: `CMakeLists.txt`, `PROJECT_CONTEXT.md`, `engine/world/entity_identity.h`, `engine/world/entity_registry.h`, `engine/world/entity_registry.cpp`, `test/test_entity_registry.cpp`, `test/test_entity_registry_alloc.cpp`.
