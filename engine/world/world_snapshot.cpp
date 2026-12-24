@@ -1,17 +1,31 @@
 #include "world_snapshot.h"
-#include <set>
 #include <stdexcept>
 #include <utility>
 
 namespace genesis {
 
+namespace {
+
+// 0 means exhausted, which is the furthest an allocator can be.
+void advanceTo(std::uint64_t& next, std::uint64_t captured) noexcept {
+    if (next != 0 && (captured == 0 || captured > next)) next = captured;
+}
+
+}  // namespace
+
 void WorldSnapshot::restoreTo(WorldState& world) const {
-    const EntityRegistry& from = world_.ordinaryEntities();
-    EntityRegistry& to = world.ordinaryEntities();
-    std::set<std::uint64_t> live = from.live_;  // may throw before any change
-    to.live_.swap(live);
-    // 0 means exhausted, which is the furthest the allocator can be.
-    if (to.next_ != 0 && (from.next_ == 0 || from.next_ > to.next_)) to.next_ = from.next_;
+    const EntityRegistry& fromEntities = world_.ordinaryEntities();
+    const EventHistory& fromEvents = world_.events();
+    EntityRegistry& entities = world.ordinaryEntities();
+    EventHistory& events = world.events();
+
+    // Both copies may throw, so make them before changing anything.
+    auto live = fromEntities.live_;
+    auto records = fromEvents.records_;
+    entities.live_.swap(live);
+    events.records_.swap(records);
+    advanceTo(entities.next_, fromEntities.next_);
+    advanceTo(events.nextId_, fromEvents.nextId_);
 }
 
 SnapshotController::SnapshotController(SimulationClock& clock, const WorldState& world,

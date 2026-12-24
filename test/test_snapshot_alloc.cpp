@@ -8,7 +8,9 @@
 
 namespace {
 bool g_failAlloc = false;
+int g_failAfter = -1;  // if >= 0, allocations that succeed before one fails
 void* allocate(std::size_t n) noexcept {
+    if (g_failAfter >= 0 && g_failAfter-- == 0) return nullptr;
     return g_failAlloc ? nullptr : std::malloc(n ? n : 1);
 }
 void* allocateOrThrow(std::size_t n) {
@@ -75,5 +77,37 @@ int main() {
     clock.resume();
     try { loop.step(); } catch (const std::runtime_error&) {}
     check(clock.updateFailed() && snapshots.missedCaptures() == 3, "system failure");
+
+    // A restore that runs out of memory at any point changes neither subsystem.
+    {
+        using ms = std::chrono::milliseconds;
+        SimulationClock c;
+        WorldState w;
+        SnapshotController s(c, w);
+        const auto captured = *w.ordinaryEntities().create();
+        w.events().append(ms{10}, EventClass::Major);
+        w.events().append(ms{20}, EventClass::Minor);
+        s.capture();
+        w.ordinaryEntities().remove(captured);
+        const auto current = *w.ordinaryEntities().create();
+        w.events().apply([](const EventRecord&) { return Retention::Discard; });
+        const auto kept = *w.events().append(ms{30}, EventClass::Minor);
+
+        int failedAt = 0;
+        for (;; ++failedAt) {
+            bool failed = false;
+            g_failAfter = failedAt;
+            try { s.snapshots().back().restoreTo(w); } catch (const std::bad_alloc&) { failed = true; }
+            g_failAfter = -1;
+            if (!failed) break;
+            const auto r = w.events().records();
+            check(w.ordinaryEntities().contains(current) &&
+                  !w.ordinaryEntities().contains(captured) &&
+                  r.size() == 1 && r[0].id == kept, "failed restore leaves world unchanged");
+        }
+        check(failedAt >= 3, "failures reached the entity and event copies");
+        check(w.ordinaryEntities().contains(captured) && w.events().records().size() == 2,
+              "restore succeeds once memory is available");
+    }
     return failures ? 1 : 0;
 }

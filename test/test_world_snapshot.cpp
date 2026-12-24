@@ -11,6 +11,12 @@ static_assert(!std::is_constructible_v<genesis::WorldSnapshot, const genesis::Wo
                                        const genesis::SimulationClock&>);
 
 namespace genesis {
+struct EntityRegistryTestAccess {
+    static void setNext(EntityRegistry& r, std::uint64_t v) { r.next_ = v; }
+};
+struct EventHistoryTestAccess {
+    static void setNext(EventHistory& h, std::uint64_t v) { h.nextId_ = v; }
+};
 struct SimulationClockTestAccess {
     static void setLastToken(SimulationClock& c, std::uint64_t v) { c.lastToken_ = v; }
 };
@@ -219,6 +225,70 @@ int main() {
               "partial change removed");
         check(s.capture(), "new clock can capture");
         check(w.ordinaryEntities().create()->value() > partial->value(), "no ID reuse");
+    }
+    // Event history is captured and restored with the entities.
+    {
+        using ms = std::chrono::milliseconds;
+        SimulationClock c;
+        WorldState w;
+        SnapshotController s(c, w);
+        EventHistory& history = w.events();
+        const auto entity = *w.ordinaryEntities().create();
+        const auto first = *history.append(ms{10}, EventClass::Major);
+        const auto second = *history.append(ms{20}, EventClass::Minor);
+        const auto third = *history.append(ms{20}, EventClass::Major);
+        history.apply([&](const EventRecord& e) {
+            return e.id == first ? Retention::Archive : Retention::Keep;
+        });
+        s.capture();
+        const WorldSnapshot snap = s.snapshots().back();
+
+        // Add, archive, discard and remove after the capture.
+        const auto later = *history.append(ms{5}, EventClass::Minor);
+        history.apply([&](const EventRecord& e) {
+            return e.id == second ? Retention::Discard : Retention::Archive;
+        });
+        w.ordinaryEntities().remove(entity);
+
+        auto matches = [&](const EventHistory& h) {
+            const auto r = h.records();
+            return r.size() == 3 &&
+                   r[0].id == first && r[0].time == ms{10} &&
+                   r[0].category == EventClass::Major && r[0].archived &&
+                   r[1].id == second && r[1].time == ms{20} &&
+                   r[1].category == EventClass::Minor && !r[1].archived &&
+                   r[2].id == third && r[2].time == ms{20} &&
+                   r[2].category == EventClass::Major && !r[2].archived;
+        };
+        check(matches(snap.world().events()), "snapshot independent of later changes");
+        c.start();
+        c.tick();
+        snap.restoreTo(w);
+        check(matches(w.events()), "records and archived status restored");
+        check(w.ordinaryEntities().contains(entity), "entity restored with events");
+        check(history.append(ms{30}, EventClass::Minor) == later + 1, "event ID not reused");
+        check(c.tickCount() == 1 && c.elapsed() == std::chrono::seconds{1} &&
+              c.state() == SimulationClock::State::Running, "clock not restored");
+
+        WorldState fresh;
+        snap.restoreTo(fresh);
+        check(matches(fresh.events()) &&
+              fresh.events().append(ms{30}, EventClass::Minor) == later,
+              "fresh world restored exactly");
+
+        // Exhaustion in the live world survives restoring an earlier snapshot.
+        EventHistoryTestAccess::setNext(history, 0);
+        EntityRegistryTestAccess::setNext(w.ordinaryEntities(), 0);
+        snap.restoreTo(w);
+        check(!history.append(ms{40}, EventClass::Major) &&
+              !w.ordinaryEntities().create(), "live exhaustion kept");
+
+        // Exhaustion captured in a snapshot carries into another world.
+        s.capture();
+        WorldState other2;
+        s.snapshots().back().restoreTo(other2);
+        check(!other2.events().append(ms{40}, EventClass::Major) &&
+              !other2.ordinaryEntities().create(), "captured exhaustion kept");
     }
     return failures ? 1 : 0;
 }

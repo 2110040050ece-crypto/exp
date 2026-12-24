@@ -14,8 +14,10 @@ class WorldSnapshot {
 public:
     static constexpr std::uint32_t kVersion = 1;
 
-    // Restores the live entities. The ID allocator never moves backwards,
-    // so IDs issued after the capture are not reused. The clock is untouched.
+    // Replaces the live entities and event records, including archived status,
+    // with the captured ones. Neither ID allocator moves backwards, so issued
+    // IDs are not reused. The clock is untouched. If copying throws, the world
+    // is unchanged.
     void restoreTo(WorldState& world) const;
 
     std::uint32_t version() const noexcept { return version_; }
