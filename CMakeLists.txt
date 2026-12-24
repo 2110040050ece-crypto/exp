@@ -24,3 +24,6 @@ add_test(NAME entity_registry COMMAND test_entity_registry)
 
 add_executable(test_world_state test/test_world_state.cpp engine/world/entity_registry.cpp)
 add_test(NAME world_state COMMAND test_world_state)
+
+add_executable(test_event_history test/test_event_history.cpp engine/world/event_history.cpp)
+add_test(NAME event_history COMMAND test_event_history)

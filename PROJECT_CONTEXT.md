@@ -167,3 +167,6 @@ Verified on `g++ 13.3.0` / `cmake 3.28.3` with `-Wall -Wextra -Wpedantic` and sa
 
 ## WorldState (Issue #5)
 Owns one `EntityRegistry`; `main` constructs the single instance. Systems receive it by reference. Test: `world_state`.
+
+## EventHistory (Issue #6)
+Standalone record store (not owned by `WorldState`): ID, simulation time, major/minor, archived flag; policy-driven retention, no payload or durations. Test: `event_history`.
