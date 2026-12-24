@@ -181,3 +181,6 @@ Changed files for Issue #4: `CMakeLists.txt`, `PROJECT_CONTEXT.md`, `engine/worl
 
 ## WorldState (Issue #5)
 Owns one `EntityRegistry`; `main` constructs the single instance. Systems receive it by explicit capture in their callback (`const` reference when read-only). Test: `world_state`.
+
+## EventHistory (Issue #6)
+Record store owned by `WorldState` and reached through `events()` (mutable or `const`): ID, simulation time, major/minor, archived flag; policy-driven retention, no payload or durations. IDs are never reused; `append` returns `nullopt` when they run out. Retrieval: `records()`, `find(id)` and `recordsBetween(from, to)` (inclusive), ordered by time then ID. `apply` asks the policy about every record before changing any, so a throwing policy leaves its records unchanged. Test: `event_history`.
