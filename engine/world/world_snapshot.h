@@ -21,7 +21,8 @@ public:
     WorldSnapshot& operator=(const WorldSnapshot&) = default;
 
     // Replaces the live entities and event records, including archived status,
-    // with the captured ones. Neither ID allocator moves backwards, so issued
+    // with the captured ones: the event timeline rolls back to the capture, and
+    // later events are removed. Neither ID allocator moves backwards, so issued
     // IDs are not reused. The clock is untouched. If copying throws, the world
     // is unchanged.
     void restoreTo(WorldState& world) const;

@@ -162,6 +162,22 @@ Verified on `g++ 13.3.0` / `cmake 3.28.3` with `-Wall -Wextra -Wpedantic` and sa
 9. Civilizations & history
 10. Rendering & interaction
 
+## Architecture: one universe, two persistent stores (owner decision, 2026-12-24)
+
+There is exactly one universe and one live `WorldState`. It has two distinct persistence systems, each with its own save file. They must not be merged.
+
+| Store | Holds | Written |
+|---|---|---|
+| World Snapshot | The complete world state at a capture point, including the Event History state at that moment | On capture: manual at any time; automatic is off by default and, when enabled, once per Running to Paused transition |
+| Event History | Major and minor event records, with retention, archival and discard | Maintained independently of snapshot capture |
+
+**Restoring a snapshot rolls Event History back to match it exactly.** Events created after the capture leave the active timeline, and records, archival status and other metadata return to their captured values. Issued event IDs are never reused, including IDs of records removed by the rollback.
+
+**Status: neither save file is implemented.** `EventHistory` and `WorldSnapshot` are in memory only. Persistence needs its own approved design, which must cover:
+- Saving the ID high-water marks durably and applying them on load. A snapshot holds the allocators as they were at capture, so loading an older one into a new process from that alone would reissue IDs.
+- Rewriting the Event History file on rollback so its active timeline matches the restored snapshot, consistently even if the program stops partway.
+- Whether rolled-back events are kept anywhere outside the active timeline (undecided).
+
 ## EntityRegistry (Issue #4)
 `engine/world/`: strong `EntityId` (0 invalid) and identity-only `EntityRegistry` with `create`, `contains`, `remove`. IDs are never reused. Tests: `entity_registry`, `entity_registry_alloc`.
 

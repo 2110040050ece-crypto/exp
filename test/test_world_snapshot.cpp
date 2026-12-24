@@ -342,5 +342,50 @@ int main() {
                   x->world().events().records().size() == 1, "copy outlives and is frozen");
         }
     }
+
+    // Restoring rolls the event timeline back to exactly the selected snapshot.
+    {
+        using ms = std::chrono::milliseconds;
+        SimulationClock c;
+        WorldState w;
+        SnapshotController s(c, w);
+        EventHistory& history = w.events();
+        auto same = [](const EventHistory& a, const EventHistory& b) {
+            const auto x = a.records(), y = b.records();
+            if (x.size() != y.size()) return false;
+            for (std::size_t i = 0; i < x.size(); ++i) {
+                if (x[i].id != y[i].id || x[i].time != y[i].time ||
+                    x[i].category != y[i].category || x[i].archived != y[i].archived) return false;
+            }
+            return true;
+        };
+
+        history.append(ms{10}, EventClass::Major);
+        history.append(ms{20}, EventClass::Minor);
+        s.capture();
+        const WorldSnapshot early = s.snapshots().back();
+
+        const auto major = *history.append(ms{30}, EventClass::Major);
+        const auto minor = *history.append(ms{15}, EventClass::Minor);  // earlier time
+        history.apply([](const EventRecord&) { return Retention::Archive; });
+        s.capture();
+        const WorldSnapshot late = s.snapshots().back();
+
+        early.restoreTo(w);
+        check(same(history, early.world().events()), "timeline matches early snapshot");
+        check(!history.find(major) && !history.find(minor) &&
+              history.recordsBetween(ms{21}, ms{100}).empty(), "later events removed");
+        const auto next = *history.append(ms{25}, EventClass::Major);
+        check(next > major && next > minor, "rolled-back IDs not reused");
+
+        // Selecting the later snapshot brings back its timeline, not the new event.
+        late.restoreTo(w);
+        check(same(history, late.world().events()) && !history.find(next) &&
+              history.find(minor)->archived, "timeline matches late snapshot");
+        early.restoreTo(w);
+        early.restoreTo(w);
+        check(same(history, early.world().events()), "repeat restore is stable");
+        check(*history.append(ms{40}, EventClass::Minor) > next, "IDs stay monotonic");
+    }
     return failures ? 1 : 0;
 }
