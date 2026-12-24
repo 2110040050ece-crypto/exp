@@ -4,6 +4,7 @@
 #include <iostream>
 #include "engine/core/simulation_clock.h"
 #include "engine/core/simulation_loop.h"
+#include "engine/world/world_state.h"
 
 namespace {
 
@@ -21,6 +22,7 @@ int main() {
 
     std::cout << "Project Genesis initialized (press Ctrl+C to stop).\n" << std::flush;
 
+    genesis::WorldState world;  // the single universe
     genesis::SimulationClock clock;
     genesis::SimulationLoop loop(clock);
 
