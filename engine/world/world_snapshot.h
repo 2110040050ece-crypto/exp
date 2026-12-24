@@ -24,7 +24,8 @@ public:
     // with the captured ones: the event timeline rolls back to the capture, and
     // later events are removed. Neither ID allocator moves backwards, so issued
     // IDs are not reused. The clock is untouched. If copying throws, the world
-    // is unchanged.
+    // is unchanged. Throws std::invalid_argument before mutation if world is not
+    // the exact WorldState instance from which this snapshot was captured.
     void restoreTo(WorldState& world) const;
 
     std::uint32_t version() const noexcept { return version_; }
