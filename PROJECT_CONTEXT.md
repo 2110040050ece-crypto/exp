@@ -161,3 +161,6 @@ Verified on `g++ 13.3.0` / `cmake 3.28.3` with `-Wall -Wextra -Wpedantic` and sa
 8. Intelligent agents
 9. Civilizations & history
 10. Rendering & interaction
+
+## EntityRegistry (Issue #4)
+`engine/world/`: strong `EntityId` (0 invalid) and identity-only `EntityRegistry` with `create`, `contains`, `remove`. IDs are never reused. Test: `entity_registry`.
