@@ -41,6 +41,16 @@ static_assert(std::is_copy_constructible_v<genesis::WorldSnapshot>);
 static_assert(std::is_copy_assignable_v<genesis::WorldSnapshot>);
 static_assert(std::is_nothrow_move_constructible_v<genesis::WorldSnapshot>);
 
+// The controller keeps a reference to the world, so a temporary is refused.
+template <class... World>
+constexpr bool kController = std::is_constructible_v<genesis::SnapshotController,
+                                                     genesis::SimulationClock&, World...>;
+static_assert(kController<genesis::WorldState&>);
+static_assert(kController<const genesis::WorldState&>);
+static_assert(!kController<genesis::WorldState>);
+static_assert(!kController<genesis::WorldState, bool>);
+static_assert(!kController<const genesis::WorldState>);
+
 namespace genesis {
 struct EntityRegistryTestAccess {
     static void setNext(EntityRegistry& r, std::uint64_t v) { r.next_ = v; }
@@ -437,6 +447,48 @@ int main() {
         owner.emplace();
         check(rejected(*owner) && owner->events().records().empty(),
               "recreated world rejected");
+    }
+
+    // A retention policy may capture, or apply retention again, while it runs.
+    {
+        SimulationClock c;
+        WorldState w;
+        SnapshotController s(c, w);
+        c.start();
+        s.capture();  // tick 0
+        c.tick();
+        s.capture();  // tick 1
+        std::size_t asked = 0;
+        const auto removed = s.applyRetention([&](const WorldSnapshot& x) {
+            ++asked;
+            for (int i = 0; i < 8; ++i) s.capture();  // forces reallocation
+            return x.tick() != 0;
+        });
+        check(asked == 2 && removed == 1 && s.snapshots().size() == 17,
+              "captures made by the policy are kept");
+
+        const auto before = s.snapshots().size();
+        bool nested = false;
+        const auto outer = s.applyRetention([&](const WorldSnapshot& x) {
+            if (!nested) {
+                nested = true;
+                s.applyRetention([](const WorldSnapshot&) { return false; });
+            }
+            return x.tick() == 1;
+        });
+        check(before == 17 && outer == 0 && s.snapshots().empty(), "nested retention");
+
+        s.capture();
+        s.capture();
+        int calls = 0;
+        bool threw = false;
+        try {
+            s.applyRetention([&](const WorldSnapshot&) -> bool {
+                if (++calls == 2) throw std::runtime_error("policy failed");
+                return false;
+            });
+        } catch (const std::runtime_error&) { threw = true; }
+        check(threw && s.snapshots().size() == 2, "throwing retention removes nothing");
     }
     return failures ? 1 : 0;
 }

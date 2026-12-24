@@ -56,6 +56,8 @@ public:
     // Throws std::logic_error if the clock cannot accept an observer.
     SnapshotController(SimulationClock& clock, const WorldState& world,
                        bool snapshotOnPause = false);
+    // A temporary world would be destroyed while the controller still used it.
+    SnapshotController(SimulationClock&, const WorldState&&, bool = false) = delete;
     ~SnapshotController() { clock_.detachObserver(token_); }
     SnapshotController(const SnapshotController&) = delete;
     SnapshotController& operator=(const SnapshotController&) = delete;
@@ -77,6 +79,9 @@ public:
     std::size_t missedCaptures() const noexcept { return missed_; }
 
     // Removes what the policy rejects and returns how many. Never runs on its own.
+    // The policy is asked about the snapshots held when the call starts and may
+    // use this controller; snapshots it captures are kept. If it throws, this
+    // call removes nothing.
     std::size_t applyRetention(const RetentionPolicy& keep);
 
 private:
