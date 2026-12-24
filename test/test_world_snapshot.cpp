@@ -109,10 +109,23 @@ int main() {
     check(entities.contains(a) && !entities.contains(b), "live entities restored");
     check(entities.create()->value() > b.value(), "no ID reuse after restore");
 
+    // A snapshot cannot be restored into a different WorldState. Rejection
+    // must leave both subsystems and their allocators untouched.
     WorldState fresh;
-    snap.restoreTo(fresh);
-    check(fresh.ordinaryEntities().contains(a) &&
-          *fresh.ordinaryEntities().create() == b, "fresh world restored exactly");
+    const auto freshEntity = *fresh.ordinaryEntities().create();
+    const auto freshEvent = *fresh.events().append(std::chrono::milliseconds{7},
+                                                   EventClass::Minor);
+    bool foreignRestoreRejected = false;
+    try { snap.restoreTo(fresh); }
+    catch (const std::invalid_argument&) { foreignRestoreRejected = true; }
+    check(foreignRestoreRejected &&
+          fresh.ordinaryEntities().contains(freshEntity) &&
+          fresh.events().find(freshEvent).has_value(),
+          "cross-world restore rejected without changing target");
+    check(fresh.ordinaryEntities().create()->value() > freshEntity.value() &&
+          fresh.events().append(std::chrono::milliseconds{8}, EventClass::Major)->value() >
+              freshEvent.value(),
+          "rejected cross-world restore preserves target allocators");
     // Listener ownership.
     {
         SimulationClock c;
@@ -302,10 +315,15 @@ int main() {
               c.state() == SimulationClock::State::Running, "clock not restored");
 
         WorldState fresh;
-        snap.restoreTo(fresh);
-        check(matches(fresh.events()) &&
-              fresh.events().append(ms{30}, EventClass::Minor) == later,
-              "fresh world restored exactly");
+        const auto freshEntity = *fresh.ordinaryEntities().create();
+        const auto freshEvent = *fresh.events().append(ms{5}, EventClass::Minor);
+        bool rejected = false;
+        try { snap.restoreTo(fresh); }
+        catch (const std::invalid_argument&) { rejected = true; }
+        check(rejected && fresh.ordinaryEntities().contains(freshEntity) &&
+              fresh.events().find(freshEvent).has_value() &&
+              fresh.events().records().size() == 1,
+              "foreign timeline restore rejected without mutation");
 
         // Exhaustion in the live world survives restoring an earlier snapshot.
         EventHistoryTestAccess::setNext(history, 0);
