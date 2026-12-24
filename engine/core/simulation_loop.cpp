@@ -21,13 +21,20 @@ bool SimulationLoop::step() {
         return false;
     }
 
-    // Snapshot systems_ so callbacks remain valid even if a running system
-    // registers another system and triggers vector reallocation.
-    // Newly registered systems start on the next tick.
-    const std::vector<UpdateCallback> snapshot = systems_;
-    for (const auto& system : snapshot) {
-        system(dt);
+    clock_.beginUpdate();
+    try {
+        // Snapshot systems_ so callbacks remain valid even if a running system
+        // registers another system and triggers vector reallocation.
+        // Newly registered systems start on the next tick.
+        const std::vector<UpdateCallback> snapshot = systems_;
+        for (const auto& system : snapshot) {
+            system(dt);
+        }
+    } catch (...) {
+        clock_.endUpdate(false);
+        throw;
     }
+    clock_.endUpdate(true);
     return true;
 }
 
