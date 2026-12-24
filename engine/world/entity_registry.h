@@ -17,6 +17,7 @@ public:
 
 private:
     friend struct EntityRegistryTestAccess;
+    friend class WorldSnapshot;
     std::set<std::uint64_t> live_;
     std::uint64_t next_ = 1;  // 0 means exhausted
 };

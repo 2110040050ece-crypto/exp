@@ -14,7 +14,9 @@ void SimulationClock::start() {
 }
 
 void SimulationClock::pause() {
-    if (state_ == State::Running) state_ = State::Paused;
+    if (state_ != State::Running) return;
+    state_ = State::Paused;
+    if (onPause_) onPause_();
 }
 
 void SimulationClock::resume() {

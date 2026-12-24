@@ -1,6 +1,8 @@
 #pragma once
 #include <chrono>
 #include <cstdint>
+#include <functional>
+#include <utility>
 
 namespace genesis {
 
@@ -17,6 +19,9 @@ public:
     void resume();
     void stop();  // final: a stopped clock cannot restart
 
+    // Called on each Running -> Paused transition only. Empty clears it.
+    void setPauseListener(std::function<void()> listener) { onPause_ = std::move(listener); }
+
     // Advances one step and returns the time that passed (zero if not running).
     // Systems should use this value, so variable steps can be added later.
     Duration tick();
@@ -26,6 +31,7 @@ public:
     std::uint64_t tickCount() const { return ticks_; }
 
 private:
+    std::function<void()> onPause_;
     Duration step_;
     Duration elapsed_{0};
     std::uint64_t ticks_{0};

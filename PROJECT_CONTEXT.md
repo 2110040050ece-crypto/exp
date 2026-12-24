@@ -167,3 +167,6 @@ Verified on `g++ 13.3.0` / `cmake 3.28.3` with `-Wall -Wextra -Wpedantic` and sa
 
 ## WorldState (Issue #5)
 Owns one `EntityRegistry`; `main` constructs the single instance. Systems receive it by reference. Test: `world_state`.
+
+## World snapshots (Issue #7)
+In-memory `WorldSnapshot` and `SnapshotController`. Auto capture is off by default; when on, one per Running to Paused transition (via `SimulationClock::setPauseListener`). Manual capture always works. Restore never moves the ID allocator backwards. No retention policy. Test: `world_snapshot`.
